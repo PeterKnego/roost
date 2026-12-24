@@ -789,16 +789,26 @@ pub fn file_fragment(project: &str, rel: &str, content: &str) -> String {
 /// An image opened as a tab. Not `file_fragment`'s business, because that
 /// function's whole contract is that it has already been handed the file's
 /// text — which for an image does not exist.
+///
+/// The picture is shrunk to the pane's width (`.imgview`), so the link is how
+/// to see it at full size, in the browser's own zoomable image page.
 pub fn image_fragment(project: &str, rel: &str, mtime_secs: u64) -> String {
-    format!(
-        // `v` is a cache key, not a parameter the route reads: an <img> whose
-        // src is unchanged is served from the browser's cache, so a re-mount
-        // after the file changed would repaint the old picture.
-        "<div class=\"path\">{}</div><img class=\"imgview\" src=\"/frag/{}/raw?path={}&v={}\" alt=\"{}\">",
-        esc(rel),
+    // `v` is a cache key, not a parameter the route reads: an <img> whose
+    // src is unchanged is served from the browser's cache, so a re-mount
+    // after the file changed would repaint the old picture.
+    let src = format!(
+        "/frag/{}/raw?path={}&v={}",
         crate::http::percent_encode(project),
         crate::http::percent_encode(rel),
-        mtime_secs,
+        mtime_secs
+    );
+    format!(
+        "<div class=\"path\">{}</div>\
+         <a class=\"imgopen\" href=\"{}\" target=\"_blank\" rel=\"noopener\">open in a new tab ↗</a>\
+         <img class=\"imgview\" src=\"{}\" alt=\"{}\">",
+        esc(rel),
+        esc(&src),
+        esc(&src),
         esc(rel)
     )
 }
@@ -955,7 +965,7 @@ pub fn html_fragment(rel: &str, src: &str) -> String {
 }
 
 /// A video opened as a tab — a screencast, typically: the browser's own
-/// player on the raw route, which answers range requests (`serve_video`).
+/// player on the raw route, which answers range requests (`serve_media`).
 /// `playsinline` keeps iOS from taking the whole screen the moment it plays;
 /// `preload="metadata"` fetches enough for the first frame and the length,
 /// not the file. The link is for a video the browser has no codec for (a

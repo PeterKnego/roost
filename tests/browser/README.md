@@ -16,6 +16,7 @@ roost with real `dtach`.
 deno run -A tests/browser/reconnect.mjs   # terminal survives a dead connection
 deno run -A tests/browser/upload.mjs      # file upload and image paste
 deno run -A tests/browser/video.mjs     # a screencast plays in a video tab and seeks; the raw route answers ranges (needs ffmpeg)
+deno run -A tests/browser/image.mjs     # a PNG past 2 MB opens, fitted to the pane; bmp, avif, apng and jfif open too (needs ffmpeg)
 deno run -A tests/browser/sqlite.mjs    # a database opens as a tab; rows page, sort, edit, add and delete; a stale edit is refused (needs python3)
 deno run -A tests/browser/html.mjs      # an HTML report renders sandboxed with its relative CSS and JS, and cannot reach roost
 deno run -A tests/browser/json.mjs      # a .json edits by default; 👁 shows it indented and foldable, and the file is unchanged

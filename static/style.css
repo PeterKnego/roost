@@ -250,6 +250,15 @@ main { flex: 1; min-height: 0; }
   .content > .pdfview { display: none; }
   .content > .pdfopen { align-self: stretch; padding: 14px 16px; min-height: 44px; font-size: 16px; }
 }
+/* An image tab: never wider than the pane, and never enlarged. Fitted to the
+   width only, so a tall screenshot stays readable and the pane scrolls. */
+.content > .imgview { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.content > .imgopen { display: block; width: fit-content; margin-left: auto; padding: 6px 10px; font-size: 13px;
+  color: var(--accent, #548af7); text-decoration: none; min-height: 32px; box-sizing: border-box; }
+.content > .imgopen:hover, .content > .imgopen:active { text-decoration: underline; }
+@media (max-width: 640px) {
+  .content > .imgopen { padding: 12px 16px; min-height: 44px; font-size: 15px; }
+}
 /* A video tab: the player takes what is left under the path, letterboxed,
    at any width — phones play inline (playsinline), so there is no link-only
    layout as for a PDF. */
@@ -790,7 +799,8 @@ details[open] > summary { background-image: var(--twisty-open); }
 [data-ext="ini"], [data-ext="cfg"], [data-ext="conf"] { --ic: var(--ic-cfg); }
 [data-ext="sh"], [data-ext="bash"], [data-ext="zsh"] { --ic: var(--ic-sh); }
 [data-ext="gitignore"], [data-ext="gitmodules"], [data-ext="gitattributes"] { --ic: var(--ic-git); }
-[data-ext="png"], [data-ext="jpg"], [data-ext="jpeg"], [data-ext="gif"], [data-ext="webp"], [data-ext="ico"], [data-ext="bmp"] { --ic: var(--ic-img); }
+[data-ext="png"], [data-ext="jpg"], [data-ext="jpeg"], [data-ext="gif"], [data-ext="webp"], [data-ext="ico"], [data-ext="bmp"],
+[data-ext="avif"], [data-ext="apng"], [data-ext="jfif"] { --ic: var(--ic-img); }
 
 /* Tab kinds. File/Diff tabs also carry data-ext, so the rules above refine
    them; the three chrome tabs have no extension and are keyed on kind alone. */
