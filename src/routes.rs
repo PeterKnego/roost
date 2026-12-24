@@ -495,7 +495,26 @@ const SANDBOX: (&str, &str) = ("Content-Security-Policy", "sandbox");
 /// Deny-by-default, for the reason `assets::class_of` gives: an unrecognised
 /// extension must fall outside this list, so widening it is an edit here and
 /// never a side effect of an unfamiliar file appearing in a cloned repo.
-pub const IMAGE_EXT: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"];
+///
+/// Only what every current browser draws. TIFF and HEIC are pictures too, but
+/// Chromium and Firefox decode neither, so listing them would trade an honest
+/// "binary file" for a broken-image mark.
+pub const IMAGE_EXT: &[&str] =
+    &["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "avif", "apng", "jfif"];
+
+/// The type an image is served as. The formats named here are not in
+/// `content_type`, because a real type there implies `assets::THEME_EXT`
+/// (a theme may replace the file), and a picture in a project is no reason to
+/// widen what a theme can touch.
+fn image_type(rel: &str) -> &'static str {
+    match crate::assets::ext_of(rel).as_str() {
+        "bmp" => "image/bmp",
+        "avif" => "image/avif",
+        "apng" => "image/apng",
+        "jfif" => "image/jpeg",
+        _ => content_type(rel),
+    }
+}
 
 /// Extensions the text editor must refuse. A different question from
 /// `IMAGE_EXT`: **would a `<textarea>` over this file destroy it?**
@@ -513,7 +532,8 @@ pub const IMAGE_EXT: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "ic
 /// checks the two agree — the design doc records why neither direction of
 /// mismatch loses data, because `workspace.rs` is the actual guard.
 pub const NO_TEXT_EDIT_EXT: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "ico", "pdf", "mp4", "m4v", "mov", "webm",
+    "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "avif", "apng", "jfif",
+    "pdf", "mp4", "m4v", "mov", "webm",
     // `sqlite::SQLITE_EXT`. A textarea over a database is how one is truncated.
     "sqlite", "sqlite3", "db", "db3",
 ];
@@ -585,7 +605,7 @@ fn view_type(rel: &str) -> &'static str {
         "csv" => "text/csv; charset=utf-8",
         "xml" => "application/xml",
         "wasm" => "application/wasm",
-        _ => content_type(rel),
+        _ => image_type(rel),
     }
 }
 
@@ -623,9 +643,11 @@ pub fn refuses_text_edit(rel: &str) -> bool {
 /// Image bytes out of a project, for `<img>` in a markdown preview and for an
 /// image tab.
 ///
-/// `metadata` before `read` is not a style preference: a bare `fs::read`
-/// allocates the whole file — a size a cloned repo controls — on this
-/// connection's thread before any cap could reject it.
+/// Streamed with no size cap, like a PDF or a video. Images used to be read
+/// whole under `MAX_FILE_BYTES`, and a phone photo or a retina screenshot is
+/// routinely past 2 MB: its tab was a broken-image mark that named no reason.
+/// The cap bounded a whole-file allocation, of a size a cloned repo controls;
+/// streaming a chunk at a time removes the allocation instead.
 fn serve_raw(w: &mut impl Write, dir: &Path, rel: &str, range: Option<&str>) {
     let Some(rel) = crate::assets::normalize(rel) else {
         return http::not_found(w, "no such asset");
@@ -634,24 +656,12 @@ fn serve_raw(w: &mut impl Write, dir: &Path, rel: &str, range: Option<&str>) {
         return serve_pdf(w, dir, rel);
     }
     if is_video(rel) {
-        return serve_video(w, dir, rel, range);
+        return serve_media(w, dir, rel, video_type(rel), range);
     }
     if !is_image(rel) {
         return http::not_found(w, "not an image");
     }
-    let Ok(path) = projects::safe_resolve(dir, rel) else {
-        return http::not_found(w, "no such asset");
-    };
-    match std::fs::metadata(&path) {
-        Ok(meta) if meta.len() > projects::MAX_FILE_BYTES => http::not_found(w, "asset too large"),
-        Ok(_) => match std::fs::read(&path) {
-            Ok(body) => {
-                http::respond_with(w, 200, "OK", content_type(rel), &[NOSNIFF, SANDBOX], &body)
-            }
-            Err(_) => http::not_found(w, "no such asset"),
-        },
-        Err(_) => http::not_found(w, "no such asset"),
-    }
+    serve_media(w, dir, rel, image_type(rel), range);
 }
 
 /// `~/.config/roost/static`, the optional user overlay. Absent on a fresh
@@ -752,8 +762,7 @@ const FRAGMENT_KINDS: &[&str] =
 /// file named `x.pdf` is offered to the PDF viewer, never rendered as a page.
 ///
 /// Streamed, with no size cap, for the reason on `serve_download`: the cap
-/// bounds a whole-file read this path never makes. `MAX_FILE_BYTES` is not
-/// raised — images on the route above keep it.
+/// bounds a whole-file read this path never makes.
 fn serve_pdf(w: &mut impl Write, dir: &Path, rel: &str) {
     let (f, _) = match open_regular(dir, rel) {
         Ok(opened) => opened,
@@ -825,16 +834,16 @@ fn byte_range(header: Option<&str>, len: u64) -> ByteRange {
     }
 }
 
-/// A video, streamed with `Range` support and no size cap (screencasts are
-/// rarely under `MAX_FILE_BYTES`).
+/// A video or an image, streamed with `Range` support and no size cap
+/// (screencasts and photos are rarely under `MAX_FILE_BYTES`).
 ///
-/// Ranges are not an optimisation here. iOS Safari will not play a video
+/// Ranges are not an optimisation for a video. iOS Safari will not play a video
 /// whose server does not answer a range request with a 206, and Chromium
 /// cannot seek in one: it would have to download up to the point asked for.
 /// The body is sent with a `Content-Length` rather than chunked, so a file
 /// that shrinks mid-read ends the connection short of it — which the browser
 /// reports as a failed load, not as the whole video.
-fn serve_video(w: &mut impl Write, dir: &Path, rel: &str, range: Option<&str>) {
+fn serve_media(w: &mut impl Write, dir: &Path, rel: &str, ctype: &str, range: Option<&str>) {
     let (mut f, _) = match open_regular(dir, rel) {
         Ok(opened) => opened,
         Err(msg) => return http::not_found(w, msg),
@@ -847,7 +856,7 @@ fn serve_video(w: &mut impl Write, dir: &Path, rel: &str, range: Option<&str>) {
     let common = format!(
         "Content-Type: {}\r\nAccept-Ranges: bytes\r\n{}: {}\r\n{}: {}\r\n\
          Cache-Control: no-cache\r\nConnection: close\r\n",
-        video_type(rel),
+        ctype,
         NOSNIFF.0,
         NOSNIFF.1,
         SANDBOX.0,
@@ -1850,7 +1859,7 @@ mod tests {
         let roots = vec![d.path().to_path_buf()];
 
         let out = frag_route(&roots, "/frag/p/file?path=shot.png");
-        assert!(out.contains(r#"src="/frag/p/raw?path=shot.png&v="#), "{out}");
+        assert!(out.contains(r#"src="/frag/p/raw?path=shot.png&amp;v="#), "{out}");
         assert!(!out.contains("binary file"), "{out}");
 
         // The fragment is nothing but an <img> pointed at the raw route, and
@@ -1903,21 +1912,15 @@ mod tests {
     }
 
     #[test]
-    fn raw_refuses_an_oversize_image_and_a_symlink_out() {
+    fn raw_refuses_an_image_symlinked_out_of_the_project() {
         let d = tempfile::tempdir().unwrap();
         let proj = d.path().join("p");
         std::fs::create_dir_all(&proj).unwrap();
-        std::fs::write(proj.join("big.png"), vec![0u8; (crate::projects::MAX_FILE_BYTES + 1) as usize])
-            .unwrap();
         // Outside the project, and REAL — see the comment on the test above.
         std::fs::write(d.path().join("outside.png"), b"not yours").unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(d.path().join("outside.png"), proj.join("escape.png")).unwrap();
         let roots = vec![d.path().to_path_buf()];
-
-        let big = frag_route(&roots, "/frag/p/raw?path=big.png");
-        assert!(big.starts_with("HTTP/1.1 404"), "{big}");
-        assert!(big.contains("asset too large"), "must refuse on size, not absence: {big}");
 
         // Confirmed by reverting `safe_resolve` to a bare `dir.join(rel)`:
         // the assertion below failed with the response "HTTP/1.1 200 OK ...
@@ -2593,6 +2596,33 @@ mod tests {
         assert!(head.starts_with("HTTP/1.1 416"), "{head}");
         assert!(head.contains("Content-Range: bytes */100000\r\n"), "{head}");
         assert!(body.is_empty());
+    }
+
+    /// An image past the 2 MB text cap is served whole. This was a 404 "asset
+    /// too large", which the tab could only draw as a broken picture.
+    #[test]
+    fn an_image_past_the_text_cap_is_served_whole() {
+        let (_d, roots, want) = video_fixture("photo.png", crate::projects::MAX_FILE_BYTES as u32 + 300_000);
+        let (head, body) = ranged(&roots, "/frag/p/raw?path=casts/photo.png", None);
+        assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
+        assert!(head.contains("Content-Type: image/png\r\n"), "{head}");
+        assert!(head.contains(&format!("Content-Length: {}\r\n", want.len())), "{head}");
+        assert!(head.contains("X-Content-Type-Options: nosniff"), "{head}");
+        assert!(head.contains("Content-Security-Policy: sandbox\r\n"), "{head}");
+        assert!(body == want, "the bytes differ ({} of {})", body.len(), want.len());
+    }
+
+    /// Every image extension needs a real type: `nosniff` makes a browser
+    /// refuse an `<img>` served as octet-stream, so one added to `IMAGE_EXT`
+    /// alone would open as a broken picture. All but SVG must also be kept
+    /// out of the text editor.
+    #[test]
+    fn every_image_extension_has_an_image_type_and_only_svg_is_text() {
+        for ext in IMAGE_EXT {
+            let rel = format!("a.{}", ext.to_uppercase());
+            assert!(image_type(&rel).starts_with("image/"), "{ext}: {}", image_type(&rel));
+            assert_eq!(refuses_text_edit(&rel), *ext != "svg", "{ext}");
+        }
     }
 
     /// HTML named `.mov` is still a video, pinned by `nosniff` and `sandbox`;

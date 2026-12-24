@@ -449,7 +449,8 @@ const wsUrl = (p) => `${location.protocol === "https:" ? "wss" : "ws"}://${locat
 // server-side too (SetMode refuses it, OpenTab coerces a raw Edit request to
 // Preview, and EditBuffer — the actual save chokepoint — refuses to create a
 // buffer at all), so no client bug here can make a save truncate a file.
-const NO_TEXT_EDIT_EXT = ["png", "jpg", "jpeg", "gif", "webp", "ico", "pdf", "mp4", "m4v", "mov", "webm",
+const NO_TEXT_EDIT_EXT = ["png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "avif", "apng", "jfif",
+  "pdf", "mp4", "m4v", "mov", "webm",
   "sqlite", "sqlite3", "db", "db3"];
 // Must extract the extension exactly as assets::ext_of does, or syncing the
 // lists would not sync the behaviour: take the LAST path segment (so
@@ -473,7 +474,8 @@ const refusesTextEdit = (rel) => NO_TEXT_EDIT_EXT.includes(extOf(rel));
 /// here *and* editable, because it draws as a picture and is text. CLAUDE.md
 /// records the release where gating Edit on "is it an image" silently took
 /// that away.
-const RENDERED_EXT = ["md", "markdown", "png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "pdf",
+const RENDERED_EXT = ["md", "markdown", "png", "jpg", "jpeg", "gif", "webp", "svg", "ico",
+  "bmp", "avif", "apng", "jfif", "pdf",
   "mp4", "m4v", "mov", "webm", "sqlite", "sqlite3", "db", "db3", "html", "htm"];
 const hasRenderedForm = (rel) => RENDERED_EXT.includes(extOf(rel));
 /// Files with a view worth switching to that still open in Edit: JSON, whose
