@@ -58,13 +58,12 @@ pub fn handle_ws(stream: TcpStream, roots: &[PathBuf]) {
     // (a nested rel path), so split from the right off the two fixed
     // trailing segments ("term", {name}) rather than assuming project is
     // segs[0], same rationale as lib.rs's route_ws for `_workspace`.
-    let rest = path.trim_start_matches("/ws/");
-    let segs: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+    let segs = crate::ws_segments(&path);
     if segs.len() < 3 || segs[segs.len() - 2] != "term" {
         let _ = ws_read.close(None);
         return;
     }
-    let name = segs[segs.len() - 1];
+    let name = segs[segs.len() - 1].as_str();
     let project = segs[..segs.len() - 2].join("/");
     // Every failure below closes the socket, which the client sees only as a
     // terminal that never starts — no error text reaches the UI, because a

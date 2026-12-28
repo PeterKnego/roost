@@ -35,7 +35,7 @@ function render(m) {
 }
 
 function connect() {
-  const s = new WebSocket(wsUrl(`/ws/${PROJECT}/_workspace`));
+  const s = new WebSocket(wsUrl(`/ws/${PROJECT.split("/").map(encodeURIComponent).join("/")}/_workspace`));
   sock = s;
   s.onopen = () => {
     if (sock !== s) return;

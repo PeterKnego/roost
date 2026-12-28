@@ -151,7 +151,9 @@ pub fn serve(listener: TcpListener, startup_roots: Vec<PathBuf>) {
 /// `/ws/{project}/_workspace` and `/ws/{project}/term/{name}` are peeked
 /// apart here so each gets its own handler; both re-check Origin themselves.
 fn route_ws(stream: TcpStream, roots: &[PathBuf]) {
-    let mut buf = [0u8; 512];
+    // Room for a nested path in encoded form, where a non-ASCII letter is six
+    // bytes: a truncated target would route to the wrong handler.
+    let mut buf = [0u8; 4096];
     // Poll like is_ws does, but wait for the whole request line (CRLF), not
     // just a fixed byte count: a short peek can land mid-path (e.g.
     // "GET /ws/proj/_worksp"), truncating "_workspace" and silently
@@ -171,8 +173,7 @@ fn route_ws(stream: TcpStream, roots: &[PathBuf]) {
     }
     let head = String::from_utf8_lossy(&buf[..n]);
     let Some(target) = head.split_whitespace().nth(1) else { return };
-    let segs: Vec<&str> =
-        target.trim_start_matches("/ws/").split('/').filter(|s| !s.is_empty()).collect();
+    let segs = ws_segments(target);
     // The project identifier can now be a nested rel path (e.g.
     // /ws/karpie/src/_workspace), so it's no longer just `segs[0]` — split
     // from the right off the fixed trailing marker instead, the same way
@@ -202,6 +203,27 @@ fn route_ws(stream: TcpStream, roots: &[PathBuf]) {
     // term::handle_ws's own job to parse and validate for real; this
     // function's only other responsibility is routing _workspace.
     term::handle_ws(stream, roots);
+}
+
+/// The segments of a `/ws/…` target, each percent-decoded.
+///
+/// Decoded because a browser encodes what it must: `new WebSocket` on a
+/// project called `my app` asks for `/ws/my%20app/…`, and matched as it
+/// arrived that names no directory. The page (decoded by `http::parse`) would
+/// load and its socket be refused, so the project never opened.
+///
+/// `decode_storage_key`, the plain decoder, and not `http::percent_decode`,
+/// which also turns `+` into a space: a page loaded before clients encoded
+/// the name still asks for `/ws/gtk+/…`, and CLAUDE.md's table starts with
+/// the session that reading killed. Split first, so an encoded slash cannot
+/// move the fixed trailing segments the callers match on.
+pub(crate) fn ws_segments(target: &str) -> Vec<String> {
+    target
+        .trim_start_matches("/ws/")
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .map(projects::decode_storage_key)
+        .collect()
 }
 
 /// Peek the first bytes without consuming them: websocket requests go to

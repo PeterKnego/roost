@@ -187,13 +187,12 @@
   // exchange and closes it, the way `sendRoots` does for /ws/_roots. That
   // socket opens with a State and may carry any broadcast meanwhile, so
   // `answers` picks out the one event that means this intent was handled;
-  // an Error always does. The project goes into the URL raw, exactly as
-  // app.js's own `/ws/${PROJECT}/_workspace` does: the server matches the
-  // path's segments without percent-decoding them.
+  // an Error always does. The project goes into the URL encoded
+  // segment by segment, as app.js's `projectPath` does.
   const ONE_SHOT_MS = 10000;
   function sendWorkspace(parent, intent, answers) {
     return new Promise((resolve) => {
-      const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/${parent}/_workspace`);
+      const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/${parent.split("/").map(encodeURIComponent).join("/")}/_workspace`);
       let done = false;
       const timer = setTimeout(
         () => finish({ t: "Error", msg: `roost did not answer within ${ONE_SHOT_MS / 1000} s` }),
