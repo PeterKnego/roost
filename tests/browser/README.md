@@ -48,6 +48,7 @@ deno run -A tests/browser/longpress.mjs  # phone: a long-press is the tree's rig
 deno run -A tests/browser/worktree-launch.mjs # the ✻ prompt, worktree creation into a second tab, switcher state and removal; needs a real CDP click for window.open
 deno run -A tests/browser/worktree-rehome.mjs # Claude's WorktreeCreate hook end to end: ask, approve, re-home, close and fork (#156)
 deno run -A tests/browser/outside.mjs    # a worktree outside roost's roots: the persistent appeared banner, Allow… into a virtual URL, and Revoke — from the switcher and the overview (#188)
+deno run -A tests/browser/projorder.mjs # the front page lists the last used project first; the A–Z button sorts by name, ignoring case, and is remembered
 deno run -A tests/browser/overview.mjs   # the front page (/): live session list, clicking one focuses it, ?at= reaches the picker, and selecting a project narrows/widens the session list
 deno run -A tests/browser/claudetab.mjs  # a terminal tab running a Claude wears the Claude mark: the /proc watcher, the data-claude attribute, and the CSS that turns it into a different picture
 deno run -A tests/browser/changes.mjs    # the Changes pane and the header chip follow the working tree, not just `.git/index`
@@ -57,7 +58,6 @@ deno run -A tests/browser/closeproject.mjs # Close Project ends the shells *and*
 deno run -A tests/browser/search.mjs     # the search overlay (⇧⌃F), its results, and landing on a line
 deno run -A tests/browser/themes.mjs     # a daisyUI theme name reaches paint through data-theme and the bridge; a roost theme is untouched
 deno run -A tests/browser/settings.mjs   # the settings dialog: live theme preview, Save/Cancel, both scopes, read-only keys refused
-deno run -A tests/browser/projorder.mjs # the front page lists the last used project first; the A–Z button sorts by name, ignoring case, and is remembered
 deno run -A tests/browser/roots.mjs      # no roots: the front page explains and Add path works; + adds another; a bad path is refused
 deno run -A tests/browser/version.mjs    # the About Latest row: five renderings, and the harness's off switch
 deno run -A tests/browser/update.mjs     # the update mark, dialog, Later/Skip, and the About row's button (#65 step 4); plants a fresh check.json so no request fires
