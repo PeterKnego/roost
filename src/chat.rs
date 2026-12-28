@@ -1114,6 +1114,7 @@ fn run(
                     agent = want.map(AgentView::new);
                     continue;
                 }
+                crate::recent::touch(&project);
                 let reply = handle_in(&t, &att.key);
                 if let Some(err) = reply {
                     if !send(ws, serde_json::json!({"t": "error", "msg": err})) {

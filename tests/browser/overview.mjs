@@ -191,14 +191,14 @@ try {
   const kidsOf = (label) =>
     page4.evalIn(`(() => {
       const rows = [...document.querySelectorAll('#ovprojects .ovrow')];
-      const parent = rows.find((r) => !r.classList.contains('child') && r.textContent.includes(${JSON.stringify(label)}));
+      const parent = rows.find((r) => !r.classList.contains('child') && r.dataset.key === ${JSON.stringify(label)});
       if (!parent) return -1;
       return rows.filter((r) => r.dataset.parent === parent.dataset.key).length;
     })()`);
   const clickRow = (label, what) =>
     page4.evalIn(`(() => {
       const rows = [...document.querySelectorAll('#ovprojects .ovrow')];
-      const row = rows.find((r) => !r.classList.contains('child') && r.textContent.includes(${JSON.stringify(label)}));
+      const row = rows.find((r) => !r.classList.contains('child') && r.dataset.key === ${JSON.stringify(label)});
       if (!row) return false;
       (${what === "caret" ? "row.querySelector('.ovcaret')" : "row"}).click();
       return true;
@@ -278,7 +278,7 @@ try {
   const pick = (label) =>
     page5.evalIn(`(() => {
       const rows = [...document.querySelectorAll('#ovprojects .ovrow')];
-      const row = rows.find((r) => !r.classList.contains('child') && r.textContent.includes(${JSON.stringify(label)}));
+      const row = rows.find((r) => !r.classList.contains('child') && r.dataset.key === ${JSON.stringify(label)});
       if (!row) return false;
       row.click();
       return true;
@@ -326,7 +326,7 @@ try {
   const pickRow = (label) =>
     page6.evalIn(`(() => {
       const rows = [...document.querySelectorAll('#ovprojects .ovrow')];
-      const row = rows.find((r) => !r.classList.contains('child') && r.textContent.includes(${JSON.stringify(label)}));
+      const row = rows.find((r) => !r.classList.contains('child') && r.dataset.key === ${JSON.stringify(label)});
       if (!row) return false;
       row.click();
       return true;
@@ -356,4 +356,5 @@ try {
   await fx.cleanup();
 }
 console.log(fail ? `\n${fail} FAILED` : "\nall ok");
+  // By key: the list is ordered by last use, and `proj2` also contains `proj`.
 Deno.exit(fail ? 1 : 0);

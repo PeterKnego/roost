@@ -304,6 +304,7 @@ pub fn handle_ws(stream: TcpStream, roots: &[PathBuf]) {
     loop {
         match ws_read.read() {
             Ok(Message::Binary(b)) => {
+                crate::recent::touch_typed(&project, &b);
                 if session::write_input(&att.key, &b).is_err() {
                     break;
                 }

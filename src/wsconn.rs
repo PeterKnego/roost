@@ -359,6 +359,10 @@ pub fn handle(stream: TcpStream, project: &str, dir: PathBuf) {
                 // would stall every other browser on this project. See
                 // CLAUDE.md's "never hold a lock across blocking I/O".
                 let decoded = proto::decode(&t);
+                // Before any lock: it writes a file, at most twice a minute.
+                if matches!(decoded, Ok(proto::Intent::EditBuffer { .. })) {
+                    crate::recent::touch(project);
+                }
                 // A map lookup and a channel send, owned by the broker; it
                 // has no business taking this project's hub lock.
                 if let Ok(proto::Intent::BridgeAck { call }) = decoded {

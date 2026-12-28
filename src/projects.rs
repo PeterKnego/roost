@@ -140,8 +140,8 @@ pub struct Project {
     pub git: bool,
 }
 
-/// Ordering key shared by both listings the picker renders, so a directory's
-/// children are not ordered by a different rule than the level above them.
+/// Ordering key shared by every listing of projects, so no two of them are
+/// ordered by a different rule.
 ///
 /// Case-insensitive: raw `OsString` byte order puts every capitalised name
 /// ahead of every lowercase one, so `Karpie` jumped to the top of the list
@@ -151,8 +151,8 @@ pub struct Project {
 /// after `zulu`. Real collation needs a locale and a Unicode table; this is a
 /// dependency-free binary and a misfiled accented directory name is a cosmetic
 /// cost, so the limit is accepted rather than half-solved.
-fn sort_key(name: &str) -> String {
-    name.to_ascii_lowercase()
+pub(crate) fn sort_key(name: &str) -> String {
+    name.to_lowercase()
 }
 
 pub fn list_projects(roots: &[PathBuf]) -> Vec<Project> {

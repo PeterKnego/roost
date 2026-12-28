@@ -31,6 +31,8 @@ pub fn isolate_ide_dir_for_tests() {
     let who = std::env::var("USER").unwrap_or_else(|_| "unknown".into());
     let p = std::env::temp_dir().join(format!("roost-test-ideport-integration-{who}"));
     roost::ideport::set_ports_dir_for_test(p);
+    let who = std::env::var("USER").unwrap_or_else(|_| "unknown".into());
+    roost::recent::set_dir_for_test(std::env::temp_dir().join(format!("roost-test-used-integration-{who}")));
 }
 
 /// Every integration binary's server reads the *developer's* real

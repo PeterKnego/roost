@@ -107,7 +107,10 @@ fn route(w: &mut impl Write, req: &http::Request, roots: &[PathBuf]) {
             if !sel.is_empty() && !open.contains(&sel) {
                 open.push(sel);
             }
-            http::html(w, &render::overview_projects(sel, &build_overview_projects(roots, &open), roots.is_empty()));
+            // Most recently used first unless asked for by name, so a client
+            // that says nothing gets the default.
+            let by_name = req.query.get("sort").map(String::as_str) == Some("name");
+            http::html(w, &render::overview_projects(sel, &build_overview_projects(roots, &open, by_name), roots.is_empty()));
         }
         // Same shape as _overview_projects above, same reason it sits before
         // the general frag arm.
@@ -259,8 +262,16 @@ fn route(w: &mut impl Write, req: &http::Request, roots: &[PathBuf]) {
 /// rather than one under `.claude/worktrees/`) would otherwise appear
 /// twice — once as a directory of its own, once as its project's child —
 /// so the top-level copy is dropped once git has told us whose child it is.
-fn build_overview_projects(roots: &[PathBuf], open: &[&str]) -> Vec<registry::ProjectStatus> {
-    let top = registry::project_rows(roots);
+///
+/// Ordered here and not in `project_rows`, which `/api/projects` also serves
+/// and which stays alphabetical. The sort is stable, so projects never used
+/// follow the used ones in name order.
+fn build_overview_projects(roots: &[PathBuf], open: &[&str], by_name: bool) -> Vec<registry::ProjectStatus> {
+    let mut top = registry::project_rows(roots);
+    if !by_name {
+        let used = crate::recent::all();
+        top.sort_by_key(|p| std::cmp::Reverse(used.get(&p.url).copied()));
+    }
     let mut kids: std::collections::HashMap<String, Vec<registry::ProjectStatus>> =
         Default::default();
     for key in open {
@@ -355,6 +366,7 @@ fn serve_workspace(w: &mut impl Write, roots: &[PathBuf], project: &str) {
     let Some(dir) = projects::resolve_project(roots, project) else {
         return http::not_found(w, "no such project");
     };
+    crate::recent::touch(project);
     let settings = config::for_project(&dir);
     let theme_rel = theme_link_for(&dir);
     let key = projects::storage_key(project);
@@ -2060,6 +2072,32 @@ mod tests {
         let roots = vec![d.path().to_path_buf()];
         let out = frag_route(&roots, "/frag/_overview_projects");
         assert!(out.contains("ovtree"), "{out}");
+    }
+
+    /// Revert-checked: without the `touch` in `serve_workspace` the default
+    /// order is the alphabetical one; without the `by_name` test both are.
+    #[test]
+    fn the_front_page_lists_the_last_opened_project_first_unless_asked_by_name() {
+        let _g = crate::wsstate::STATE_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let d = tempfile::tempdir().unwrap();
+        std::env::set_var("ROOST_STATE_DIR", d.path().join("state"));
+        let root = d.path().join("root");
+        for n in ["alpha", "Beta", "gamma", "delta"] {
+            std::fs::create_dir_all(root.join(n)).unwrap();
+        }
+        let roots = vec![root];
+        let order = |q: &str| -> Vec<String> {
+            let out = frag_route(&roots, &format!("/frag/_overview_projects{q}"));
+            out.split("data-key=\"").skip(1).map(|s| s.split('"').next().unwrap().to_string()).collect()
+        };
+        assert_eq!(order(""), ["alpha", "Beta", "delta", "gamma"], "nothing used yet: by name");
+        for p in ["/delta", "/gamma"] {
+            assert!(frag_route(&roots, p).starts_with("HTTP/1.1 200"), "{p}");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(order(""), ["gamma", "delta", "alpha", "Beta"]);
+        assert_eq!(order("?sort=name"), ["alpha", "Beta", "delta", "gamma"]);
+        std::env::remove_var("ROOST_STATE_DIR");
     }
 
     /// Same reasoning as `the_overview_projects_fragment_is_routed` above,
