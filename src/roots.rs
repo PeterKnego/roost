@@ -339,6 +339,8 @@ pub fn handle_ws(stream: TcpStream) {
                     // it is derived here rather than by the client: the client
                     // typed the name, and a name is not a key.
                     Ok((dir, key)) => {
+                        // Made to be worked in, so it starts at the top.
+                        crate::recent::touch(&key);
                         serde_json::json!({ "t": "Project", "key": key, "path": dir.display().to_string() })
                     }
                     Err(msg) => serde_json::json!({ "t": "Error", "msg": msg }),

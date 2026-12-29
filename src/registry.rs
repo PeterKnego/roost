@@ -2700,7 +2700,7 @@ pub fn worktree_rows(roots: &[PathBuf], parent_key: &str) -> Vec<ProjectStatus> 
     if !canon.is_empty() {
         crate::outside::prune(&url, &canon);
     }
-    out.sort_by(|a, b| a.key.cmp(&b.key));
+    out.sort_by_cached_key(name_order);
     out
 }
 
@@ -2860,13 +2860,22 @@ fn rel_under_roots(roots: &[PathBuf], path: &std::path::Path) -> Option<String> 
     None
 }
 
+/// By URL and not by key: a key percent-encodes every non-ASCII byte, so
+/// `Čebela` would sort under `%`, above everything. The URL itself breaks a
+/// tie between names that differ only in case, so the order is stable.
+fn name_order(p: &ProjectStatus) -> (String, String) {
+    (crate::projects::sort_key(&p.url), p.url.clone())
+}
+
 /// Orders entries so a parent (`parent: None`) is immediately followed by its
 /// children (`parent: Some(parent_key)`), which plain key order can't
 /// guarantee — a child worktree's storage key has no relationship to its
-/// parent's. Top-level entries keep key order; children of one parent sort
-/// by branch.
+/// parent's. Top-level entries sort by name; children of one parent sort by
+/// branch. Both ignore case (`projects::sort_key`): this used to compare keys
+/// byte by byte, which undid `list_projects`' own order and put every
+/// capitalised project above every lowercase one.
 fn order_with_children(mut items: Vec<ProjectStatus>) -> Vec<ProjectStatus> {
-    items.sort_by(|a, b| a.key.cmp(&b.key));
+    items.sort_by_cached_key(name_order);
     let mut children: std::collections::HashMap<String, Vec<ProjectStatus>> = Default::default();
     let mut parents = Vec::new();
     for item in items {
@@ -2880,7 +2889,7 @@ fn order_with_children(mut items: Vec<ProjectStatus>) -> Vec<ProjectStatus> {
         let key = parent.key.clone();
         out.push(parent);
         if let Some(mut kids) = children.remove(&key) {
-            kids.sort_by(|a, b| a.branch.cmp(&b.branch));
+            kids.sort_by_cached_key(|k| (crate::projects::sort_key(&k.branch), k.branch.clone()));
             out.extend(kids);
         }
     }
@@ -2888,7 +2897,7 @@ fn order_with_children(mut items: Vec<ProjectStatus>) -> Vec<ProjectStatus> {
     // through group_worktrees (a child is only ever created alongside its
     // parent's own key), but stay defensive rather than silently drop rows.
     let mut leftover: Vec<ProjectStatus> = children.into_values().flatten().collect();
-    leftover.sort_by(|a, b| a.key.cmp(&b.key));
+    leftover.sort_by_cached_key(name_order);
     out.extend(leftover);
     out
 }
@@ -6678,6 +6687,21 @@ mod tests {
         assert!(!never.has_layout && never.live == 0 && never.reachable, "listed as plain and idle");
         // Opened-ness is still visible: only that one has a layout.
         assert!(ps.iter().find(|p| p.key == "opened").unwrap().has_layout);
+    }
+
+    /// Revert-checked: with `order_with_children` comparing keys, this gives
+    /// `["Čebela", "Zeta", "alpha", "beta"]`.
+    #[test]
+    fn project_rows_ignore_case_and_do_not_float_non_ascii_names() {
+        let _g = crate::wsstate::STATE_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let d = tempfile::tempdir().unwrap();
+        std::env::set_var("ROOST_STATE_DIR", d.path().join("state"));
+        let root = d.path().join("root");
+        for n in ["Zeta", "beta", "alpha", "\u{10c}ebela"] {
+            std::fs::create_dir_all(root.join(n)).unwrap();
+        }
+        let urls: Vec<String> = project_rows(&[root]).into_iter().map(|p| p.url).collect();
+        assert_eq!(urls, ["alpha", "beta", "Zeta", "\u{10c}ebela"]);
     }
 
     /// #183 chain (a)'s state. A renamed to B and A's session `shell`

@@ -18,8 +18,22 @@
   const el = (id) => document.getElementById(id);
   const selNow = () => new URLSearchParams(location.search).get("sel") || "";
 
+  // The list's order: most recently used, or by name. This browser's own
+  // choice, like the panes' sizes; a blocked localStorage only means it is
+  // not remembered.
+  const SORT_KEY = "roost.ovsort";
+  let byName = false;
+  try { byName = localStorage.getItem(SORT_KEY) === "name"; } catch { /* the default */ }
+  const sortBtn = el("ovsort");
+  function showSort() {
+    sortBtn.textContent = byName ? "A\u2013Z" : "Recent";
+    sortBtn.title = byName ? "sorted by name; click for most recently used first"
+      : "most recently used first; click to sort by name";
+  }
+
   const projectsUrl = (sel) =>
     `/frag/_overview_projects?sel=${encodeURIComponent(sel)}` +
+    (byName ? "&sort=name" : "") +
     (open.size ? `&open=${[...open].map(encodeURIComponent).join(",")}` : "");
   const sessionsUrl = (sel) => `/frag/_overview_sessions?sel=${encodeURIComponent(sel)}`;
 
@@ -28,6 +42,18 @@
     if (!node || !window.htmx) return;
     htmx.ajax("GET", which === "proj" ? projectsUrl(sel) : sessionsUrl(sel), `#${panes[which]}`);
   }
+
+  showSort();
+  // Before htmx has processed the page (it waits for DOMContentLoaded, and
+  // this script runs ahead of that), so the first load is already in the
+  // chosen order instead of being swapped into it.
+  if (byName) el(panes.proj).setAttribute("hx-get", projectsUrl(selNow()));
+  sortBtn.addEventListener("click", () => {
+    byName = !byName;
+    try { localStorage.setItem(SORT_KEY, byName ? "name" : "recent"); } catch { /* not remembered */ }
+    showSort();
+    refresh("proj", selNow());
+  });
 
   // The refresh loop lives here rather than in `hx-trigger="every 5s"`,
   // because htmx captures a polling element's URL when it processes the

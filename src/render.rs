@@ -1357,7 +1357,7 @@ pub fn overview_page(sel: &str, roots: &[String]) -> String {
          </header>\
          <main id=\"overview\">\
            <section class=\"pane ovpane tool\">\
-             <div class=\"panehead\"><span class=\"panetitle\">Projects</span></div>\
+             <div class=\"panehead\"><span class=\"panetitle\">Projects</span><button id=\"ovsort\" type=\"button\"></button></div>\
              <div id=\"ovprojects\" class=\"ovbody\" hx-get=\"/frag/_overview_projects?sel={qsel}\" hx-trigger=\"load\"></div>\
            </section>\
            <section class=\"pane ovpane\">\

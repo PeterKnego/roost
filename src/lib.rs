@@ -42,6 +42,7 @@ pub mod zipdl;
 pub mod procsess;
 pub mod projects;
 pub mod proto;
+pub mod recent;
 pub mod registry;
 pub mod relaunch;
 pub mod render;

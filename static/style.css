@@ -1010,6 +1010,9 @@ header .roots .root + .root::before { content: ""; display: inline-block; width:
             grid-template-columns: var(--ov-left, 360px) 1fr;
             height: calc(100vh - var(--header-h, 38px)); }
 .ovpane { min-width: 0; }
+#ovsort { margin-left: auto; padding: 0 10px; border: 0; background: none; color: var(--muted); font: inherit;
+          font-size: 12px; cursor: pointer; }
+#ovsort:hover, #ovsort:active { color: var(--fg); }
 .ovpane.tool { background: var(--tool); }
 .panetitle { display: flex; align-items: center; padding: 0 10px; font-weight: 500; }
 .panemeta { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
@@ -1708,6 +1711,7 @@ header button.proj:hover svg { opacity: 1; }
     min-height: 44px; padding: 6px 10px; font-size: 15px;
   }
   #overview .ovbody { padding: 4px 2px; }
+  #ovsort { min-height: 44px; min-width: 44px; font-size: 14px; }
   /* The one that actually stops you getting in. `.ovgo` — the link that opens
      a project — is `visibility: hidden` until `:hover`, and a phone has no
      hover: on a touch screen the way into a project was invisible on every row
