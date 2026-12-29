@@ -189,8 +189,8 @@ function attachChatFiles(files) {
     chat.atts.push(att);
     renderChatAtt(att, f);
     const url = image
-      ? `/paste/${chat.home}/${chat.session}`
-      : `/upload/${PROJECT}`;
+      ? `/paste/${projectPath(chat.home)}/${chat.session}`
+      : `/upload/${PROJECT_URL}`;
     chatPost(url, f, att);
   }
 }
@@ -375,7 +375,7 @@ function connectChat() {
   clearTimeout(chat.retryTimer);
   if (chat.sock) { chat.sock.onclose = null; chat.sock.close(); }
   const session = chat.session;
-  const sock = new WebSocket(wsUrl(`/ws/${chat.home}/chat/${session}`));
+  const sock = new WebSocket(wsUrl(`/ws/${projectPath(chat.home)}/chat/${session}`));
   chat.sock = sock;
   sock.onmessage = (ev) => {
     if (chat.sock !== sock) return;

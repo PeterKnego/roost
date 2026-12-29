@@ -1041,8 +1041,7 @@ pub fn handle_ws(stream: TcpStream, roots: &[PathBuf]) {
         Some(config),
     );
     let Ok(mut ws) = accepted else { return };
-    let rest = path.trim_start_matches("/ws/");
-    let segs: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+    let segs = crate::ws_segments(&path);
     if segs.len() < 3 || segs[segs.len() - 2] != "chat" {
         let _ = ws.close(None);
         return;

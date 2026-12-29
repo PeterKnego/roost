@@ -3,6 +3,16 @@
 // DOM nodes that are MOVED between panes with appendChild, never rebuilt —
 // rebuilding a xterm instance drops its websocket and detaches the shell.
 const PROJECT = document.body.dataset.project;
+// Mirrors http::percent_encode on the Rust side: encode each segment but keep
+// the `/` separators, because a project may be a nested rel path like
+// `karpie/src` whose slashes are structural. Encoding the whole string breaks
+// nested projects; encoding none of it breaks any project whose directory name
+// contains a URL-significant character — a directory called `foo#bar` would
+// send the browser to `/foo` with the rest swallowed as a fragment.
+const projectPath = (p) => p.split("/").map(encodeURIComponent).join("/");
+/// This page's project as it goes into a URL. Every request path uses this;
+/// `PROJECT` itself is for showing and comparing.
+const PROJECT_URL = projectPath(PROJECT);
 // The programs a new terminal can be asked to start, by wire name. Decided
 // server-side at startup (`launch::probe`): a name is here only if the login
 // shell could find it, or the check could not tell — a failed check must not
@@ -631,7 +641,7 @@ function connectControl() {
   // `connectControl`, leaving the intermediate socket open forever with its
   // `onmessage` still attached, so every server event is applied twice.
   // `connectTerm` avoids the same trap by reading `entry.sock`.
-  const sock = new WebSocket(wsUrl(`/ws/${PROJECT}/_workspace`));
+  const sock = new WebSocket(wsUrl(`/ws/${PROJECT_URL}/_workspace`));
   ctrl = sock;
   sock.onopen = () => {
     if (ctrl !== sock) return;
@@ -1773,7 +1783,7 @@ function pool() { return document.getElementById("termpool"); }
 async function claudeMenu(pane, btn) {
   let list = null;
   try {
-    const html = await (await fetch(`/frag/${PROJECT}/claudehist`)).text();
+    const html = await (await fetch(`/frag/${PROJECT_URL}/claudehist`)).text();
     const wrap = document.createElement("div");
     wrap.innerHTML = html;
     list = wrap.querySelector(".chist");
@@ -1909,10 +1919,10 @@ function mountTab(content, t) {
   if (t.k === "File" && t.mode === "Edit") { mountEditor(content, t.rel); return; }
   if (t.k === "Proposal") { renderProposal(content, t); return; }
   const url =
-    t.k === "Tree" ? `/frag/${PROJECT}/tree${followTree() && activeFileRel() ? `?open=${encodeURIComponent(activeFileRel())}` : ""}`
-    : t.k === "Changes" ? `/frag/${PROJECT}/changes`
-    : t.k === "File" ? `/frag/${PROJECT}/file?path=${encodeURIComponent(t.rel)}`
-    : `/frag/${PROJECT}/diff${t.rel ? "?path=" + encodeURIComponent(t.rel) : ""}`;
+    t.k === "Tree" ? `/frag/${PROJECT_URL}/tree${followTree() && activeFileRel() ? `?open=${encodeURIComponent(activeFileRel())}` : ""}`
+    : t.k === "Changes" ? `/frag/${PROJECT_URL}/changes`
+    : t.k === "File" ? `/frag/${PROJECT_URL}/file?path=${encodeURIComponent(t.rel)}`
+    : `/frag/${PROJECT_URL}/diff${t.rel ? "?path=" + encodeURIComponent(t.rel) : ""}`;
   content.dataset.url = url;
   fetch(url).then((r) => r.text()).then((html) => {
     if (content.dataset.url !== url) return; // this pane moved on before we got here
@@ -1985,7 +1995,7 @@ function renderProposal(el, tab) {
     return;
   }
   el.innerHTML = "";
-  const url = `/frag/${PROJECT}/proposal?id=${encodeURIComponent(tab.id)}`;
+  const url = `/frag/${PROJECT_URL}/proposal?id=${encodeURIComponent(tab.id)}`;
   // Same in-flight-fetch guard mountTab's generic branch below uses: a
   // proposal answered (or this pane moved on to a different tab entirely)
   // while this fetch was in the air must not have its response land and
@@ -2252,7 +2262,7 @@ function followTreeTo(rel) {
     const root = content && content.querySelector(":scope > ul.tree");
     if (!root) return;
     issued = true;
-    fetch(`/frag/${PROJECT}/tree?dir=&open=${encodeURIComponent(rel)}`)
+    fetch(`/frag/${PROJECT_URL}/tree?dir=&open=${encodeURIComponent(rel)}`)
       .then((r) => {
         // `r.text()` alone accepts a 404's `no such project` and a 500's
         // hint fragment as a tree listing. Neither yields any `<li>`, so the
@@ -2377,13 +2387,13 @@ function refreshTree() {
     if (root) {
       // `dir=` (empty rel) asks tree_level for the project root's children
       // in the same <li>-only shape used for every lazy subdirectory fetch.
-      fetch(`/frag/${PROJECT}/tree?dir=`).then((r) => r.text()).then((html) => reconcileList(root, html));
+      fetch(`/frag/${PROJECT_URL}/tree?dir=`).then((r) => r.text()).then((html) => reconcileList(root, html));
     }
     content.querySelectorAll("details[open][data-rel]").forEach((d) => {
       const rel = d.dataset.rel;
       const ul = d.querySelector(":scope > ul");
       if (!ul) return;
-      const url = `/frag/${PROJECT}/tree?dir=${encodeURIComponent(rel)}`;
+      const url = `/frag/${PROJECT_URL}/tree?dir=${encodeURIComponent(rel)}`;
       fetch(url).then((r) => r.text()).then((html) => reconcileList(ul, html));
     });
   });
@@ -2742,7 +2752,7 @@ async function fileMenu(e, rel, isDir = false) {
     // no blob in memory, a progress indicator the user already knows, and a
     // file of any size. No intent and no XHR — this is a GET.
     window.location.href =
-      `/frag/${PROJECT}/download?path=${rel.split("/").map(encodeURIComponent).join("/")}`;
+      `/frag/${PROJECT_URL}/download?path=${rel.split("/").map(encodeURIComponent).join("/")}`;
   } else if (choice === "zip") {
     downloadZip(rel);
   } else if (choice === "claude") {
@@ -2766,7 +2776,7 @@ async function fileMenu(e, rel, isDir = false) {
 /// an error page. Only an archive that will be served is navigated to.
 async function downloadZip(rel) {
   const q = rel ? `path=${rel.split("/").map(encodeURIComponent).join("/")}&` : "";
-  const url = `/frag/${PROJECT}/download?${q}zip=1`;
+  const url = `/frag/${PROJECT_URL}/download?${q}zip=1`;
   let plan;
   try {
     plan = await (await fetch(`${url}&check=1`)).json();
@@ -3440,7 +3450,7 @@ function connectTerm(entry, session) {
   // project (`home.rs`) — `entry.home`, set once in `ensureTerm` from the
   // tab's own `home` field, names it; `|| PROJECT` is the native case,
   // unchanged from before re-homing existed.
-  const sock = new WebSocket(wsUrl(`/ws/${entry.home || PROJECT}/term/${session}`));
+  const sock = new WebSocket(wsUrl(`/ws/${projectPath(entry.home || PROJECT)}/term/${session}`));
   sock.binaryType = "arraybuffer";
   entry.sock = sock;
   sock.onmessage = (e) => {
@@ -5764,14 +5774,6 @@ function setFavicon(badged) {
   img.src = base.href;
 }
 
-// Mirrors http::percent_encode on the Rust side: encode each segment but keep
-// the `/` separators, because a project may be a nested rel path like
-// `karpie/src` whose slashes are structural. Encoding the whole string breaks
-// nested projects; encoding none of it breaks any project whose directory name
-// contains a URL-significant character — a directory called `foo#bar` would
-// send the browser to `/foo` with the rest swallowed as a fragment.
-const projectPath = (p) => p.split("/").map(encodeURIComponent).join("/");
-
 // Every notice in the panel belongs to this project, so a click always
 // resolves here. The old cross-project branch navigated this tab to the other
 // project — which is what made a notice from a project you were not looking
@@ -6017,7 +6019,7 @@ function uploadFiles(files, dir) {
   const refusal = tooManyFiles(files);
   if (refusal) return showError(refusal);
   const q = dir ? `?dir=${dir.split("/").map(encodeURIComponent).join("/")}` : "";
-  postFiles(`/upload/${PROJECT}${q}`, files, `upload to ${dir || "project root"}`);
+  postFiles(`/upload/${PROJECT_URL}${q}`, files, `upload to ${dir || "project root"}`);
 }
 
 // A dropped directory arrives as a zero-length entry that fails on read, so a
@@ -6179,7 +6181,7 @@ document.addEventListener("drop", (e) => {
   if (session) {
     const img = e.dataTransfer.files.length ? firstImage(e.dataTransfer.files) : null;
     if (img) {
-      postFiles(`/paste/${termHomeOrProject(session)}/${session}`, [img], "paste");
+      postFiles(`/paste/${projectPath(termHomeOrProject(session))}/${session}`, [img], "paste");
       return;
     }
     return showError("only images can be dropped on a terminal — drop other files on the Files pane");
@@ -6211,7 +6213,7 @@ document.addEventListener("paste", (e) => {
     if (!img) return; // not an image: xterm's text paste, untouched
     e.preventDefault();
     e.stopPropagation(); // xterm must not also act on this one
-    postFiles(`/paste/${termHomeOrProject(session)}/${session}`, [img], "paste");
+    postFiles(`/paste/${projectPath(termHomeOrProject(session))}/${session}`, [img], "paste");
     return;
   }
   const dir = uploadTargetDir(document.activeElement) ?? uploadTargetDir(e.target);
@@ -7211,7 +7213,7 @@ function bridgeReceive(msg) {
     if (!target) return showError("no Claude is running in this project to send the screenshot to");
     fetch(msg.image).then((r) => r.blob()).then((blob) => {
       const file = new File([blob], "browser-screenshot.png", { type: blob.type || "image/png" });
-      postFiles(`/paste/${termHomeOrProject(target)}/${target}`, [file], "paste");
+      postFiles(`/paste/${projectPath(termHomeOrProject(target))}/${target}`, [file], "paste");
     }).catch(() => showError("could not read the screenshot the extension sent"));
   }
 }

@@ -535,3 +535,44 @@ fn an_installed_command_is_not_shadowed_by_one_in_the_project() {
         "the project's own `true` ran in place of the one on PATH"
     );
 }
+
+/// A browser asks for `/ws/my%20app/…` for a project called `my app`. Matched
+/// undecoded, that resolved to nothing and the socket was dropped, so the page
+/// loaded and the project never opened. The terminal socket parses its own
+/// path, so it is asked separately.
+///
+/// `gtk+` raw is what a page from before clients encoded the name still sends:
+/// a form decoder would read it as `gtk ` and refuse it.
+///
+/// Revert-checked: with `ws_segments` not decoding, `my%20app` fails; with
+/// `http::percent_decode` in place of `decode_storage_key`, raw `gtk+` does.
+#[test]
+fn a_project_name_with_url_characters_opens_its_sockets() {
+    let _g = WS_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("ROOST_CMD", "cat");
+    for (name, asked) in [
+        ("my app", "my%20app"),
+        ("gtk+", "gtk%2B"),
+        ("gtk+", "gtk+"),
+        ("a#b", "a%23b"),
+        ("50%", "50%25"),
+        ("\u{10d}ebela", "%C4%8Debela"),
+    ] {
+        let (_d, port) = fixture_named(name);
+        let mut ws = ws_connect_path(port, &format!("/ws/{asked}/_workspace"))
+            .unwrap_or_else(|e| panic!("{asked}: workspace socket refused: {e}"));
+        read_until(&mut ws, r#""t":"State""#);
+        // term::handle_ws refuses only after the handshake, so what tells the
+        // two refusals apart is the reason: a project that resolved says why
+        // an unreserved terminal cannot start, one that did not closes bare.
+        let mut term = ws_connect_path(port, &format!("/ws/{asked}/term/t1")).unwrap();
+        let why = loop {
+            match term.read() {
+                Ok(tungstenite::Message::Close(c)) => break c.map(|c| c.reason.to_string()).unwrap_or_default(),
+                Ok(_) => {}
+                Err(e) => panic!("{asked}: terminal socket: {e}"),
+            }
+        };
+        assert!(!why.is_empty(), "{asked}: the terminal socket did not resolve the project");
+    }
+}

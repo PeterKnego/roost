@@ -900,7 +900,7 @@ function openSettings(settings) {
       // large file — no blob in memory, and the progress bar is the one the
       // user already knows.
       const q = withConversations.on ? "?conversations=1" : "";
-      window.location.href = `/frag/${PROJECT}/backup${q}`;
+      window.location.href = `/frag/${PROJECT_URL}/backup${q}`;
     };
     backup.appendChild(dl);
 
@@ -931,7 +931,7 @@ function openSettings(settings) {
       // CLAUDE.md's table is eleven rows of.
       const stem = f.name.replace(/\.roostbak$/, "").replace(/[^A-Za-z0-9._-]/g, "-");
       const name = `${stem}-${Date.now()}.roostbak`;
-      postFiles(`/upload/${PROJECT}`, [new File([f], name)], `upload ${name}`, (ok) => {
+      postFiles(`/upload/${PROJECT_URL}`, [new File([f], name)], `upload ${name}`, (ok) => {
         restoreBusy = false;
         if (!ok) { restoreRefused = `${name} did not upload`; return render(); }
         restoreFile = name;

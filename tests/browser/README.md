@@ -58,6 +58,7 @@ deno run -A tests/browser/closeproject.mjs # Close Project ends the shells *and*
 deno run -A tests/browser/search.mjs     # the search overlay (⇧⌃F), its results, and landing on a line
 deno run -A tests/browser/themes.mjs     # a daisyUI theme name reaches paint through data-theme and the bridge; a roost theme is untouched
 deno run -A tests/browser/settings.mjs   # the settings dialog: live theme preview, Save/Cancel, both scopes, read-only keys refused
+deno run -A tests/browser/projnames.mjs # a project called `moj projekt` (or gtk+, a#b, 100%) can be made, opened and worked in
 deno run -A tests/browser/roots.mjs      # no roots: the front page explains and Add path works; + adds another; a bad path is refused
 deno run -A tests/browser/version.mjs    # the About Latest row: five renderings, and the harness's off switch
 deno run -A tests/browser/update.mjs     # the update mark, dialog, Later/Skip, and the About row's button (#65 step 4); plants a fresh check.json so no request fires
